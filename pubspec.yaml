@@ -1,0 +1,36 @@
+name: supabase_image_kit
+description: Pick, persist, upload and delete images using Supabase Storage, so only the image URL needs to be stored in Firestore.
+version: 1.0.0
+repository: https://github.com/NadyAlwazah/supabase_image_kit
+topics:
+  - supabase
+  - firebase
+  - firestore
+  - image
+  - storage
+
+# Web is not supported yet (see ARCHITECTURE.md for the plan).
+platforms:
+  android:
+  ios:
+  linux:
+  macos:
+  windows:
+
+environment:
+  sdk: ">=3.0.0 <4.0.0"
+  flutter: ">=3.10.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cloud_firestore: ">=5.0.0 <8.0.0"
+  supabase_flutter: ^2.15.4
+  image_picker: ^1.0.0
+  path_provider: ^2.1.0
+  path: ^1.8.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
