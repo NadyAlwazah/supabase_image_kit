@@ -120,17 +120,20 @@ match /users/{uid} {
 create policy "upload images" on storage.objects
   for insert to anon with check (bucket_id = 'images');
 
+-- remove() needs BOTH select and delete
+create policy "select images" on storage.objects
+  for select to anon using (bucket_id = 'images');
+
 create policy "delete images" on storage.objects
   for delete to anon using (bucket_id = 'images');
 
 -- only needed if you use upsert: true
 create policy "update images" on storage.objects
-  for update to anon using (bucket_id = 'images');
-create policy "select images" on storage.objects
-  for select to anon using (bucket_id = 'images');
+  for update to anon using (bucket_id = 'images');  
 ```
 
-The rollback and the cleanup need both the `INSERT` **and** the `DELETE` policy.
+**Note:** Rollback and cleanup require the `INSERT`, `SELECT`, and `DELETE` policies. Be aware that the `SELECT` policy also allows anyone holding your anon key to list the files in this bucket.
+
 See [Security](#security) before shipping.
 
 **Where to find the URL and key:** Supabase dashboard → your project → *Project Settings* → *API* →
@@ -484,7 +487,7 @@ to write to the bucket and to **delete or overwrite every file in it**. The key 
 |---|---|
 | `NotInitializedFailure` | `SupabaseImageKit.initialize` (or `Supabase.initialize`) was not called before the first use. |
 | `StorageFailure` with status `403` / "violates row-level security" | Missing `INSERT` policy for role `anon`, or the policy names another bucket. |
-| An image is not deleted, yet no error is reported | Check the `DELETE` policy for role `anon`: Supabase may accept a delete that is blocked by a missing policy without returning an error. Test a delete once while setting up. |
+| An image is not deleted, yet no error is reported | Check the `SELECT` and `DELETE` policies for role `anon`: `remove()` needs both, and Supabase may not return an error when one is missing. Test a delete once while setting up. |
 | `StorageFailure` with status `404` / "Bucket not found" | Wrong bucket name, or the bucket doesn't exist. |
 | `StorageFailure` about size or MIME type | The bucket's file size limit or allowed MIME types reject the image. |
 | `FirestoreFailure` code `permission-denied` | Your Firestore rules reject the read or write; the new image was rolled back. |
