@@ -25,7 +25,11 @@ export 'src/local_image_store.dart' show deleteLocalImage, persistImage;
 // Extension points: plug in another document backend or another place to keep
 // the cleanup list (and use them in tests).
 export 'src/document_store.dart'
-    show FirestoreDocumentStore, ImageDocumentStore, VerifiableDocumentStore;
+    show
+        AtomicImageDocumentStore,
+        FirestoreDocumentStore,
+        ImageDocumentStore,
+        VerifiableDocumentStore;
 export 'src/orphan_cleanup_queue.dart' show OrphanCleanupQueue;
 export 'src/pending_delete.dart'
     show MemoryPendingDeleteStore, PendingDelete, PendingDeleteStore;

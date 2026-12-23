@@ -9,21 +9,25 @@ void main() {
 
     test('extracts nested path', () {
       expect(
-        SupabaseImageService.pathFromUrl('$base/images/users/1/a.png', 'images'),
+        SupabaseImageService.pathFromUrl(
+            '$base/images/users/1/a.png', 'images'),
         'users/1/a.png',
       );
     });
 
     test('ignores query string and decodes spaces', () {
       expect(
-        SupabaseImageService.pathFromUrl('$base/images/my%20pic.png?t=1', 'images'),
+        SupabaseImageService.pathFromUrl(
+            '$base/images/my%20pic.png?t=1', 'images'),
         'my pic.png',
       );
     });
 
     test('returns null for another bucket or empty path', () {
-      expect(SupabaseImageService.pathFromUrl('$base/other/a.png', 'images'), isNull);
-      expect(SupabaseImageService.pathFromUrl('$base/images/', 'images'), isNull);
+      expect(SupabaseImageService.pathFromUrl('$base/other/a.png', 'images'),
+          isNull);
+      expect(
+          SupabaseImageService.pathFromUrl('$base/images/', 'images'), isNull);
     });
   });
 
@@ -54,7 +58,8 @@ void main() {
 
     test('malformed percent-encoding never throws', () {
       expect(
-        () => SupabaseImageService.pathFromUrl('$base/images/%zz.png', 'images'),
+        () =>
+            SupabaseImageService.pathFromUrl('$base/images/%zz.png', 'images'),
         returnsNormally,
       );
     });

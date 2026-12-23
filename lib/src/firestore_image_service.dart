@@ -180,10 +180,24 @@ class FirestoreImageService {
     final url = uploaded.valueOrNull;
     if (url == null) return uploaded;
 
-    // 3) Save the URL (+ extra data) in Firestore.
+    // 3) Save the URL (+ extra data) in Firestore. When the store can, the
+    //    old URL is read again in the same transaction, so a concurrent upload
+    //    cannot slip in between.
     try {
-      await _store.mergeFields(
-          documentPath, {...?extraData, field: url}).timeout(writeTimeout);
+      final data = <String, dynamic>{...?extraData, field: url};
+      final store = _store;
+      if (deleteOldImage && store is AtomicImageDocumentStore) {
+        await (store as AtomicImageDocumentStore)
+            .mergeFieldsAndReadPrevious(
+              documentPath,
+              data,
+              field,
+              onRead: (previous) => oldUrl = previous,
+            )
+            .timeout(writeTimeout);
+      } else {
+        await store.mergeFields(documentPath, data).timeout(writeTimeout);
+      }
     } catch (e) {
       // The write failed. Only an explicit refusal proves it did not happen.
       // Anything else (timeout, `unavailable`, lost connection) may still be
@@ -209,6 +223,18 @@ class FirestoreImageService {
           field: field,
           delay: unsettledGracePeriod,
         );
+        // If the write does land, the old image becomes an orphan. Queue it
+        // too: it is only deleted if the document no longer points to it.
+        final previous = oldUrl;
+        if (previous != null && previous != url) {
+          await _orphans.add(
+            bucket: bucket,
+            url: previous,
+            documentPath: documentPath,
+            field: field,
+            delay: unsettledGracePeriod,
+          );
+        }
         return ImageErr(_toFirestoreFailure(
           e,
           uncertainImageUrl: url,
@@ -234,15 +260,16 @@ class FirestoreImageService {
     }
 
     // 4) Clean up the previous image (best effort).
-    if (oldUrl != null && oldUrl != url) {
+    final previous = oldUrl;
+    if (previous != null && previous != url) {
       final cleanup = await _storage.deleteImageByUrl(
         bucket: bucket,
-        url: oldUrl,
+        url: previous,
       );
       if (!cleanup.isOk) {
-        log('Could not delete old image $oldUrl: '
+        log('Could not delete old image $previous: '
             '${cleanup.failureOrNull?.message}; queued for later cleanup');
-        await _orphans.add(bucket: bucket, url: oldUrl);
+        await _orphans.add(bucket: bucket, url: previous);
       }
     }
 
@@ -369,9 +396,9 @@ class FirestoreImageService {
     required String documentPath,
     String field = 'imageUrl',
   }) async {
-    final String? url;
+    String? current;
     try {
-      url = await _store
+      current = await _store
           .readStringField(documentPath, field)
           .timeout(writeTimeout);
     } catch (e) {
@@ -379,9 +406,22 @@ class FirestoreImageService {
     }
 
     try {
-      await _store.removeField(documentPath, field).timeout(writeTimeout);
+      final store = _store;
+      if (store is AtomicImageDocumentStore) {
+        // Delete exactly what was removed, not what was read earlier.
+        await (store as AtomicImageDocumentStore)
+            .removeFieldAndReadPrevious(
+              documentPath,
+              field,
+              onRead: (previous) => current = previous,
+            )
+            .timeout(writeTimeout);
+      } else {
+        await store.removeField(documentPath, field).timeout(writeTimeout);
+      }
     } catch (e) {
       log('deleteAndClear: clearing the field failed: $e');
+      final url = current;
       // Nothing to delete, or the server clearly refused: simply fail.
       if (url == null || _isDefinitiveFailure(e)) {
         return ImageErr(_failureOf(e));
@@ -396,6 +436,8 @@ class FirestoreImageService {
           url: url,
           documentPath: documentPath,
           field: field,
+          // The clear may still be on its way: do not judge it too early.
+          delay: unsettledGracePeriod,
         );
         return ImageErr(_toFirestoreFailure(
           e,
@@ -406,6 +448,7 @@ class FirestoreImageService {
       // The field is gone: the clear was applied, carry on with the image.
     }
 
+    final url = current;
     if (url != null) {
       final deleted = await _storage.deleteImageByUrl(bucket: bucket, url: url);
       final failure = deleted.failureOrNull;

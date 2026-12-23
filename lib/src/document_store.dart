@@ -29,6 +29,33 @@ abstract class VerifiableDocumentStore {
   Future<String?> readStringFieldFromServer(String documentPath, String field);
 }
 
+/// Optional extension of [ImageDocumentStore]: change a document and return
+/// the value [field] held just before, as **one atomic operation**.
+///
+/// This is what stops two concurrent replacements from both believing they
+/// replaced the same old image, which would leave one file behind forever.
+/// Stores that do not implement it keep the read-then-write behaviour.
+///
+/// `onRead` receives the previous value as soon as it is read, so the caller
+/// still knows it when the result of the write is lost. It may be called more
+/// than once if the operation is retried; the last value wins.
+abstract class AtomicImageDocumentStore {
+  /// Like [ImageDocumentStore.mergeFields]; returns the previous [field].
+  Future<String?> mergeFieldsAndReadPrevious(
+    String documentPath,
+    Map<String, dynamic> data,
+    String field, {
+    void Function(String? previous)? onRead,
+  });
+
+  /// Like [ImageDocumentStore.removeField]; returns the previous [field].
+  Future<String?> removeFieldAndReadPrevious(
+    String documentPath,
+    String field, {
+    void Function(String? previous)? onRead,
+  });
+}
+
 /// Reads [field] as fresh as the [store] allows (server when supported).
 Future<String?> readFieldForVerification(
   ImageDocumentStore store,
@@ -42,7 +69,10 @@ Future<String?> readFieldForVerification(
 
 /// The default [ImageDocumentStore], backed by Cloud Firestore.
 class FirestoreDocumentStore
-    implements ImageDocumentStore, VerifiableDocumentStore {
+    implements
+        ImageDocumentStore,
+        VerifiableDocumentStore,
+        AtomicImageDocumentStore {
   /// Uses [firestore], or `FirebaseFirestore.instance` when omitted.
   FirestoreDocumentStore([FirebaseFirestore? firestore])
       : _injected = firestore;
@@ -94,5 +124,41 @@ class FirestoreDocumentStore
       final snap = await tx.get(ref);
       if (snap.exists) tx.update(ref, {field: FieldValue.delete()});
     }, maxAttempts: 1);
+  }
+
+  // More than one attempt: when another client changes the document between
+  // the read and the commit, Firestore must run the transaction again.
+  static const _swapAttempts = 5;
+
+  @override
+  Future<String?> mergeFieldsAndReadPrevious(
+    String documentPath,
+    Map<String, dynamic> data,
+    String field, {
+    void Function(String? previous)? onRead,
+  }) {
+    final ref = _db.doc(documentPath);
+    return _db.runTransaction<String?>((tx) async {
+      final previous = _stringOf(await tx.get(ref), field);
+      onRead?.call(previous);
+      tx.set(ref, data, SetOptions(merge: true));
+      return previous;
+    }, maxAttempts: _swapAttempts);
+  }
+
+  @override
+  Future<String?> removeFieldAndReadPrevious(
+    String documentPath,
+    String field, {
+    void Function(String? previous)? onRead,
+  }) {
+    final ref = _db.doc(documentPath);
+    return _db.runTransaction<String?>((tx) async {
+      final snap = await tx.get(ref);
+      final previous = _stringOf(snap, field);
+      onRead?.call(previous);
+      if (snap.exists) tx.update(ref, {field: FieldValue.delete()});
+      return previous;
+    }, maxAttempts: _swapAttempts);
   }
 }

@@ -53,8 +53,7 @@ class PendingDelete {
         'url': url,
         if (documentPath != null) 'documentPath': documentPath,
         if (field != null) 'field': field,
-        if (notBefore != null)
-          'notBefore': notBefore!.millisecondsSinceEpoch,
+        if (notBefore != null) 'notBefore': notBefore!.millisecondsSinceEpoch,
       };
 
   @override

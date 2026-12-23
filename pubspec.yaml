@@ -1,6 +1,6 @@
 name: supabase_image_kit
 description: Pick, persist, upload and delete images using Supabase Storage, so only the image URL needs to be stored in Firestore.
-version: 1.0.0
+version: 1.1.0
 repository: https://github.com/NadyAlwazah/supabase_image_kit
 topics:
   - supabase

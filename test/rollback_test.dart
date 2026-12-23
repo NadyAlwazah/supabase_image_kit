@@ -94,7 +94,8 @@ class FakeStore implements ImageDocumentStore, VerifiableDocumentStore {
       oldUrl;
 
   @override
-  Future<void> mergeFields(String documentPath, Map<String, dynamic> data) async {
+  Future<void> mergeFields(
+      String documentPath, Map<String, dynamic> data) async {
     writes++;
     await writeBehavior?.call();
   }
@@ -119,7 +120,8 @@ FirestoreImageService _service(
       writeTimeout: const Duration(milliseconds: 50),
     );
 
-Future<ImageResult<String>> _save(FirestoreImageService svc) => svc.uploadAndSave(
+Future<ImageResult<String>> _save(FirestoreImageService svc) =>
+    svc.uploadAndSave(
       file: File('x.png'),
       bucket: 'images',
       documentPath: 'users/1',
@@ -144,8 +146,8 @@ void main() {
     final storage = FakeStorage();
     final store = FakeStore(
       oldUrl: oldUrl,
-      writeBehavior: () async =>
-          throw FirebaseException(plugin: 'cloud_firestore', code: 'permission-denied'),
+      writeBehavior: () async => throw FirebaseException(
+          plugin: 'cloud_firestore', code: 'permission-denied'),
     );
 
     final failure = (await _save(_service(storage, store))).failureOrNull;
@@ -172,7 +174,9 @@ void main() {
     expect(failure.uncertainImageUrl, newUrl);
     expect(failure.cleanupQueued, isTrue);
     expect(storage.deleted, isEmpty); // the write may still land: keep it
-    expect(pending.items.single.notBefore, isNotNull); // grace period
+    // The new image and the old one: whichever the document ends up without.
+    expect(pending.items.map((e) => e.url), [newUrl, oldUrl]);
+    expect(pending.items.every((e) => e.notBefore != null), isTrue);
   });
 
   test('rollback fails: orphaned URL is reported', () async {
@@ -228,7 +232,7 @@ void main() {
       expect(failure, isA<FirestoreFailure>());
       expect((failure as FirestoreFailure).uncertainImageUrl, newUrl);
       expect(storage.deleted, isEmpty);
-      expect(pending.items, hasLength(1));
+      expect(pending.items.map((e) => e.url), [newUrl, oldUrl]);
     });
 
     test('the write lands LATE: after the grace period the image is kept',
@@ -255,14 +259,15 @@ void main() {
       now = now.add(const Duration(minutes: 1));
       await svc.flushPendingDeletes();
       expect(storage.deleted, isEmpty);
-      expect(pending.items, hasLength(1));
+      expect(pending.items, hasLength(2));
 
       // The original request reached Firestore in the meantime.
       store.verifyBehavior = () async => newUrl;
       now = now.add(const Duration(minutes: 5));
       await svc.flushPendingDeletes();
 
-      expect(storage.deleted, isEmpty); // the document uses it: NOT deleted
+      // The document uses the new image; only the replaced one is deleted.
+      expect(storage.deleted, [oldUrl]);
       expect(pending.items, isEmpty);
     });
 
@@ -313,6 +318,12 @@ void main() {
         const PendingDelete(
           bucket: 'images',
           url: newUrl,
+          documentPath: 'users/1',
+          field: 'imageUrl',
+        ),
+        const PendingDelete(
+          bucket: 'images',
+          url: oldUrl,
           documentPath: 'users/1',
           field: 'imageUrl',
         ),
@@ -456,8 +467,7 @@ void main() {
       expect(storage.deleted, [oldUrl]);
     });
 
-    test('server says the field is still there: nothing is deleted',
-        () async {
+    test('server says the field is still there: nothing is deleted', () async {
       final storage = FakeStorage();
       final store = FakeStore(oldUrl: oldUrl)..removeError = unavailable();
 
@@ -562,7 +572,8 @@ void main() {
       final failing = FakeStore(writeBehavior: () async => throw _denied());
 
       await _save(_service(storage, failing, pending));
-      expect(pending.items, [const PendingDelete(bucket: 'images', url: newUrl)]);
+      expect(
+          pending.items, [const PendingDelete(bucket: 'images', url: newUrl)]);
 
       storage.failDelete = false; // connection is back
       final ok = await _save(_service(storage, FakeStore(), pending));
@@ -589,7 +600,8 @@ void main() {
         pending,
       ).deleteAndClear(bucket: 'images', documentPath: 'users/1');
 
-      expect(pending.items, [const PendingDelete(bucket: 'images', url: oldUrl)]);
+      expect(
+          pending.items, [const PendingDelete(bucket: 'images', url: oldUrl)]);
     });
 
     test('add reports whether the entry was really saved', () async {

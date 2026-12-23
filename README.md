@@ -66,7 +66,7 @@ or add it to `pubspec.yaml` yourself:
 
 ```yaml
 dependencies:
-  supabase_image_kit: ^1.0.0
+  supabase_image_kit: ^1.1.0
 ```
 
 Other sources (local path or git):
@@ -228,7 +228,7 @@ A complete runnable snippet, including turning a failure into user text, is in [
 1. **Read the old URL** from the document (if any). If this read fails or times out, nothing is uploaded and you get a `FirestoreFailure`.
 2. **Upload** the new image to the bucket. If this fails, Firestore is never written.
 3. **Merge-write** the URL (+ `extraData`) into the document. Other fields are kept; the document is created if missing.
-   The write is a Firestore *transaction* (single attempt), so it fails fast when offline instead of being queued and applied later.
+   The write is a Firestore *transaction*, so it is not queued while offline and applied later. When replacing an image, the old URL is read in the same transaction, so concurrent uploads do not both replace the same old image (custom stores need AtomicImageDocumentStore for this).
 4. **Delete the old image** from Supabase. If that fails, the call still succeeds and the old image is queued for cleanup.
 
 What happens when step 3 fails depends on **why**:

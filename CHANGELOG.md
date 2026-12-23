@@ -5,12 +5,23 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 1.1.0
 
 ### Fixed
 
 - README: document that `remove()` requires both the `SELECT` and `DELETE`
   Storage policies. Without them, rollback and cleanup may leave files behind.
+- Two concurrent uploads (or an upload during `deleteAndClear`) could leave a
+  file behind. The old URL is now read in the same transaction as the write
+  (up to 5 attempts when the document changes in between).
+- When a write is not settled, the old image is queued too, so it is removed if
+  the write lands later.
+- `deleteAndClear` with an unclear result now waits for the grace period before
+  judging the image.
+
+### Added
+
+- `AtomicImageDocumentStore`, an optional interface for custom document stores.
 
 ## 1.0.0
 

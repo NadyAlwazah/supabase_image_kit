@@ -36,8 +36,7 @@ class OrphanCleanupQueue {
   }
 
   /// Images still waiting to be deleted. Throws if the list cannot be read.
-  Future<List<PendingDelete>> get pending =>
-      _synchronized(() => _store.load());
+  Future<List<PendingDelete>> get pending => _synchronized(() => _store.load());
 
   /// Adds an image to delete later. Never throws.
   ///
